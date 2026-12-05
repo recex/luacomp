@@ -1,0 +1,100 @@
+{
+  "variants": {
+    "color=0,lit=true": {
+      "model": "luacomp:block/lamp_0"
+    },
+    "color=0,lit=false": {
+      "model": "luacomp:block/lamp_0_off"
+    },
+    "color=1,lit=true": {
+      "model": "luacomp:block/lamp_1"
+    },
+    "color=1,lit=false": {
+      "model": "luacomp:block/lamp_1_off"
+    },
+    "color=2,lit=true": {
+      "model": "luacomp:block/lamp_2"
+    },
+    "color=2,lit=false": {
+      "model": "luacomp:block/lamp_2_off"
+    },
+    "color=3,lit=true": {
+      "model": "luacomp:block/lamp_3"
+    },
+    "color=3,lit=false": {
+      "model": "luacomp:block/lamp_3_off"
+    },
+    "color=4,lit=true": {
+      "model": "luacomp:block/lamp_4"
+    },
+    "color=4,lit=false": {
+      "model": "luacomp:block/lamp_4_off"
+    },
+    "color=5,lit=true": {
+      "model": "luacomp:block/lamp_5"
+    },
+    "color=5,lit=false": {
+      "model": "luacomp:block/lamp_5_off"
+    },
+    "color=6,lit=true": {
+      "model": "luacomp:block/lamp_6"
+    },
+    "color=6,lit=false": {
+      "model": "luacomp:block/lamp_6_off"
+    },
+    "color=7,lit=true": {
+      "model": "luacomp:block/lamp_7"
+    },
+    "color=7,lit=false": {
+      "model": "luacomp:block/lamp_7_off"
+    },
+    "color=8,lit=true": {
+      "model": "luacomp:block/lamp_8"
+    },
+    "color=8,lit=false": {
+      "model": "luacomp:block/lamp_8_off"
+    },
+    "color=9,lit=true": {
+      "model": "luacomp:block/lamp_9"
+    },
+    "color=9,lit=false": {
+      "model": "luacomp:block/lamp_9_off"
+    },
+    "color=10,lit=true": {
+      "model": "luacomp:block/lamp_10"
+    },
+    "color=10,lit=false": {
+      "model": "luacomp:block/lamp_10_off"
+    },
+    "color=11,lit=true": {
+      "model": "luacomp:block/lamp_11"
+    },
+    "color=11,lit=false": {
+      "model": "luacomp:block/lamp_11_off"
+    },
+    "color=12,lit=true": {
+      "model": "luacomp:block/lamp_12"
+    },
+    "color=12,lit=false": {
+      "model": "luacomp:block/lamp_12_off"
+    },
+    "color=13,lit=true": {
+      "model": "luacomp:block/lamp_13"
+    },
+    "color=13,lit=false": {
+      "model": "luacomp:block/lamp_13_off"
+    },
+    "color=14,lit=true": {
+      "model": "luacomp:block/lamp_14"
+    },
+    "color=14,lit=false": {
+      "model": "luacomp:block/lamp_14_off"
+    },
+    "color=15,lit=true": {
+      "model": "luacomp:block/lamp_15"
+    },
+    "color=15,lit=false": {
+      "model": "luacomp:block/lamp_15_off"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+programs/snake.lua
+programs/guess.lua
+programs/matrix.lua
+programs/paint.lua
+programs/clock.lua
+programs/rainbow.lua
+programs/info.lua
+programs/chatlog.lua

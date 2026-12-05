@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "luacomp:block/chat_box"
+    },
+    "facing=east": {
+      "model": "luacomp:block/chat_box",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "luacomp:block/chat_box",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "luacomp:block/chat_box",
+      "y": 270
+    }
+  }
+}
