@@ -38,7 +38,7 @@ public final class CameraClient {
 
         double maxDist = mc.options.getEffectiveRenderDistance() * 16.0;
         if (mc.player.position().distanceTo(new Vec3(p.x(), p.y(), p.z())) > maxDist) {
-            mc.player.displayClientMessage(Component.literal("Câmera fora do alcance de renderização."), true);
+            mc.player.displayClientMessage(Component.translatable("message.luacomp.camera_out_of_range"), true);
             return;
         }
 

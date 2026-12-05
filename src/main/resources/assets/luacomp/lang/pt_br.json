@@ -13,5 +13,8 @@
   "block.luacomp.printer": "Impressora",
   "item.luacomp.printout": "Página Impressa",
   "block.luacomp.lamp": "Lâmpada Colorida",
-  "block.luacomp.chat_box": "Caixa de Chat"
+  "block.luacomp.chat_box": "Caixa de Chat",
+  "message.luacomp.printer_empty": "Nenhuma página pronta.",
+  "message.luacomp.camera_out_of_range": "Câmera fora do alcance de renderização.",
+  "tooltip.luacomp.disk_id": "Disquete #%s"
 }
