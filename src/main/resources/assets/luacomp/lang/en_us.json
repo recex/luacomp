@@ -13,5 +13,8 @@
   "block.luacomp.printer": "Printer",
   "item.luacomp.printout": "Printed Page",
   "block.luacomp.lamp": "Color Lamp",
-  "block.luacomp.chat_box": "Chat Box"
+  "block.luacomp.chat_box": "Chat Box",
+  "message.luacomp.printer_empty": "No pages ready.",
+  "message.luacomp.camera_out_of_range": "Camera is beyond render distance.",
+  "tooltip.luacomp.disk_id": "Disk #%s"
 }

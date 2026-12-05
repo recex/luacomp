@@ -41,7 +41,7 @@ public class PrintoutItem extends Item {
             CompoundTag t = stack.getTag();
             if (t != null && t.contains("Lines")) {
                 ListTag lines = t.getList("Lines", 8);
-                player.sendSystemMessage(Component.literal("--- " + (t.contains("Title") ? t.getString("Title") : "Printout") + " ---"));
+                player.sendSystemMessage(Component.literal("--- ").append(t.contains("Title") ? Component.literal(t.getString("Title")) : Component.translatable("item.luacomp.printout")).append(" ---"));
                 for (int i = 0; i < lines.size(); i++) {
                     String l = lines.getString(i);
                     if (!l.isBlank()) player.sendSystemMessage(Component.literal(l));

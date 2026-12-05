@@ -77,7 +77,7 @@ public class PrinterBlock extends BaseEntityBlock {
                     any = true;
                 }
             }
-            if (!any) player.displayClientMessage(Component.literal("Nenhuma página pronta."), true);
+            if (!any) player.displayClientMessage(Component.translatable("message.luacomp.printer_empty"), true);
         } else {
             player.displayClientMessage(Component.literal(
                     "Papel: " + printer.getPaperCount() + "  Tinta: " + printer.getInkTotal() + " páginas"), true);

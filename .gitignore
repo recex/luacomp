@@ -4,3 +4,6 @@ run/
 .idea/
 *.iml
 eclipse/
+
+# logs do Forge/Gradle gerados ao testar
+logs/

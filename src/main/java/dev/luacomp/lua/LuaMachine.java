@@ -8,6 +8,11 @@ import dev.luacomp.terminal.Terminal;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LoadState;
 import org.luaj.vm2.LuaError;
+import java.io.ByteArrayInputStream;
+import org.luaj.vm2.lib.VarArgFunction;
+import org.luaj.vm2.UpValue;
+import org.luaj.vm2.Prototype;
+import org.luaj.vm2.LuaClosure;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.Varargs;
@@ -325,9 +330,70 @@ public class LuaMachine {
             globals.set(name, LuaValue.NIL);
         }
 
+        installSafeLoad();
+
         LuaValue co = globals.get("coroutine");
         resumeFn = co.get("resume");
         statusFn = co.get("status");
+    }
+
+    /**
+     * Substitui o load() do LuaJ.
+     *
+     * Por que: o LuaClosure so conhece o Globals (e portanto o hook de instrucoes que impoe o
+     * limite de CPU) quando o env passado ao load() e o proprio Globals. Com qualquer outra tabela
+     * como env, o closure fica com globals == null e roda SEM o limitador, e um programa do jogador
+     * podia travar o computador com "while true do end". O shell executa todo programa assim, e o
+     * jogador tambem pode chamar load() sozinho, entao a correcao precisa estar aqui.
+     *
+     * Como: compila o chunk, cria o closure ligado ao Globals real (hook ativo) e so entao troca o
+     * upvalue _ENV pela tabela pedida, preservando o isolamento de variaveis globais.
+     */
+    private void installSafeLoad() {
+        globals.set("load", new VarArgFunction() {
+            @Override
+            public Varargs invoke(Varargs args) {
+                LuaValue chunk = args.arg1();
+                String name = args.isnil(2) ? null : args.arg(2).tojstring();
+                if (!args.isnil(3) && !args.arg(3).tojstring().contains("t")) {
+                    return varargsOf(NIL, valueOf("attempt to load a binary chunk (mode is '" + args.arg(3).tojstring() + "')"));
+                }
+                LuaValue env = args.narg() >= 4 ? args.arg(4) : globals;
+                String src;
+                if (chunk.isstring()) {
+                    src = chunk.tojstring();
+                } else if (chunk.isfunction()) {
+                    StringBuilder sb = new StringBuilder();
+                    while (true) {
+                        LuaValue piece = chunk.call();
+                        if (piece.isnil() || (piece.isstring() && piece.tojstring().isEmpty())) break;
+                        if (!piece.isstring()) return varargsOf(NIL, valueOf("reader function must return a string"));
+                        sb.append(piece.tojstring());
+                        if (sb.length() > (4 << 20)) return varargsOf(NIL, valueOf("chunk too large"));
+                    }
+                    src = sb.toString();
+                } else {
+                    throw new LuaError("bad argument #1 to 'load' (string or function expected)");
+                }
+                if (src.startsWith("\u001bLua")) {
+                    return varargsOf(NIL, valueOf("attempt to load a binary chunk (mode is 't')"));
+                }
+                String chunkName = name == null ? "=(load)" : name;
+                try {
+                    Prototype p = globals.loadPrototype(
+                        new ByteArrayInputStream(src.getBytes(StandardCharsets.UTF_8)), chunkName, "t");
+                    LuaClosure c = new LuaClosure(p, globals);
+                    if (c.upValues.length > 0) {
+                        c.upValues[0] = new UpValue(new LuaValue[]{env}, 0);
+                    }
+                    return c;
+                } catch (LuaError e) {
+                    return varargsOf(NIL, valueOf(e.getMessage()));
+                } catch (java.io.IOException e) {
+                    return varargsOf(NIL, valueOf(String.valueOf(e.getMessage())));
+                }
+            }
+        });
     }
 
     private void installOs() {

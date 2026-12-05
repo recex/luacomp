@@ -49,6 +49,6 @@ public class DiskItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         int id = getId(stack);
-        if (id >= 0) tooltip.add(Component.literal("Disk #" + id).withStyle(ChatFormatting.GRAY));
+        if (id >= 0) tooltip.add(Component.translatable("tooltip.luacomp.disk_id", id).withStyle(ChatFormatting.GRAY));
     }
 }
