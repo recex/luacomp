@@ -1124,8 +1124,9 @@ end
 function textutils.pagedPrint(text, freeLines)
   local w, h = term.getSize()
   freeLines = freeLines or 0
-  local linhas = 0
-  local _, y0 = term.getCursorPos()
+  -- linhas que cabem entre duas pausas: a tela inteira menos a linha do aviso e as livres
+  local porPagina = math.max(1, h - 1 - freeLines)
+  local naPagina, total = 0, 0
   local function esperar()
     local old = term.getTextColor()
     term.setTextColor(colors.yellow)
@@ -1136,16 +1137,16 @@ function textutils.pagedPrint(text, freeLines)
     term.setCursorPos(1, y)
     term.clearLine()
   end
-  local total = 0
   for linha in (tostring(text) .. "\n"):gmatch("(.-)\n") do
     -- uma linha longa ocupa varias linhas da tela
     local ocupa = math.max(1, math.ceil(#linha / w))
-    for _ = 1, ocupa do
-      local _, y = term.getCursorPos()
-      if y >= h - freeLines - 1 and total > 0 then esperar() end
-      total = total + 1
+    if naPagina > 0 and naPagina + ocupa > porPagina then
+      esperar()
+      naPagina = 0          -- pagina nova: so pausa de novo quando ela encher
     end
     print(linha)
+    naPagina = naPagina + ocupa
+    total = total + 1
   end
   return total
 end

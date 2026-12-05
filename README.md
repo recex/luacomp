@@ -39,13 +39,16 @@ Ctrl+T terminar programa - Ctrl+R ligar/reiniciar - Ctrl+Shift+S desligar - Ctrl
 `ls cd mkdir rm cp mv cat edit echo clear lua id label time reboot shutdown peripherals`
 `wget <url> [arq]` · `pastebin get|run|put` · `store [list|install nome]`
 
+**Tab** completa comandos, programas e nomes de arquivo (várias opções: completa o prefixo comum e lista as outras).
+
 Editor (`edit arq.lua`): realce de sintaxe Lua, Ctrl+S salva, Ctrl+Q sai, Ctrl+V cola texto grande.
 
 ## APIs Lua
 `term` (+`term.redirect`) · `fs` · `os` (timers, eventos, `getEnergy`) · `redstone`/`rs` · `colors` · `keys`
 `peripheral` (`getNames isPresent getType getMethods call wrap find`) · `http` (`get post request checkURL`) · `rednet`
-`parallel` (`waitForAny waitForAll`) · `textutils` (`serialize unserialize serializeJSON unserializeJSON formatTime urlEncode`)
+`parallel` (`waitForAny waitForAll`) · `textutils` (`serialize unserialize serializeJSON unserializeJSON formatTime urlEncode tabulate pagedPrint slowWrite slowPrint`)
 `require` · `turtle` (só em turtles) · `colors.combine/subtract/test/toBlit/fromBlit`
+`os.date` (`%Y %y %m %d %H %I %M %S %p %A %a %B %b %j %w %F %T %R %c %x %X`, `"*t"`, prefixo `!`; sempre UTC; `%e`, `%Z` e `%u` não existem) · `os.setAlarm/cancelAlarm` (evento `alarm`) · `colors.rgb8` · `fs.complete` · `shell.complete`
 `settings` · `term.setPaletteColor/getPaletteColor` · `window` (create, reposition, setVisible, redraw...) · `paintutils` (drawPixel/Line/Box/FilledBox/Image, loadImage) · `fs.find`
 
 Eventos: `key key_up char paste terminate redstone timer http_success http_failure
@@ -92,6 +95,8 @@ Evento `disk` ao inserir, `disk_eject` ao remover. O leitor é o periférico `dr
 
 ## Programas do sistema (pasta `rom/programs`, somente leitura)
 `snake` · `guess` · `matrix` · `paint` · `clock` (usa monitor se houver) · `rainbow` (lâmpadas) · `info` · `chatlog`
+Utilitários: `calc 2+3*4` (só números e funções de `math`) · `find *.lua [pasta]` · `tree [pasta]` · `grep texto arq` (busca literal) · `cal [mês] [ano]` · `stopwatch`
+Jogos: `mines` (campo minado; a primeira jogada é sempre segura) · `pong`
 É só digitar o nome no shell. A pasta `rom` aparece em todo computador.
 
 ## Câmera
@@ -123,7 +128,14 @@ Formato do índice da loja: arquivo Lua `return { {name="x", url="https://...", 
 - Visão pela câmera não funciona além da distância de renderização
 - Não existem: áudio de disquete
 - Texturas provisórias
-- O projeto nunca foi compilado: o primeiro build pode apontar pequenos erros
+- Compila com Gradle 8.8 e JDK 17 e tem 71 testes automatizados (`./gradlew test`), mas **nunca foi executado dentro do Minecraft**: a parte Java que depende do jogo (blocos, GUI, renderização, rede) só foi compilada, não testada em jogo
+- Os testes sobem o `LuaMachine` real (mesmos `bios.lua`, `shell.lua` e APIs Java) sem o Minecraft; o `ComputerBlockEntity` é criado sem passar pelo construtor
+- `fs.getDrive`, `fs.getCapacity`, `fs.attributes`, `term.wrap` e `term.nativePaletteColor` não existem
+
+## Testes
+`./gradlew test` roda a suíte (JUnit 5) em `src/test`. `TestComputer` sobe um computador de verdade e permite digitar comandos, ler a tela, avançar o relógio do jogo e rodar trechos de Lua. Cobre boot, shell, `fs` (inclusive tentativa de escapar da pasta), `textutils`, alarmes, todos os programas do `rom` e a consistência das traduções.
+
+Limite de CPU: um programa que passa de `cpuTimeoutMs` sem ceder a vez é abortado com `Too long without yielding`, inclusive quando chamado por `load(src, nome, "t", env)`.
 
 ## Gerar texturas e modelos de novo
 `python3 tools/gen_assets.py` recria todas as texturas e modelos 3D. Edite o script para mudar cores e formas.

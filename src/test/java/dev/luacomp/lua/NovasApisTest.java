@@ -245,4 +245,34 @@ class NovasApisTest {
         assertTrue(pc.waitFor(() -> pc.screen().lines().anyMatch(l -> l.contains("echo")), 5000),
             "Tab nao completou 'ech' para 'echo':\n" + pc.screen());
     }
+
+    // ------------------------------------------------------------------ pagedPrint
+
+    @Test
+    void pagedPrintPausaQuandoATelaEncheERetomaComUmaTecla() throws Exception {
+        pc.fs.write("pg.lua",
+            "local linhas = {}\n"
+          + "for i = 1, 40 do linhas[#linhas + 1] = 'linha ' .. i end\n"
+          + "local n = textutils.pagedPrint(table.concat(linhas, '\\n'))\n"
+          + "local f = fs.open('pg.ok','w') f.write(tostring(n)) f.close()\n");
+        pc.type("pg");
+        // a tela tem 19 linhas: tem que parar no aviso antes de chegar ao fim
+        assertTrue(pc.waitFor(() -> pc.screen().contains("tecle algo para continuar"), 8000),
+            "pagedPrint nao pausou ao encher a tela:\n" + pc.screen());
+        assertFalse(pc.fs.exists("pg.ok"), "pagedPrint terminou sem esperar tecla");
+        assertFalse(pc.screen().contains("linha 40"), "imprimiu tudo sem pausar:\n" + pc.screen());
+        // varias teclas ate acabar
+        for (int i = 0; i < 6 && !pc.fs.exists("pg.ok"); i++) {
+            pc.machine.queueEvent("char", "x");
+            Thread.sleep(250);
+        }
+        assertTrue(pc.waitFor(() -> pc.fs.exists("pg.ok"), 8000), "pagedPrint nao terminou:\n" + pc.screen());
+        assertEquals("40", pc.fs.read("pg.ok"), "devolveu a quantidade errada de linhas");
+    }
+
+    @Test
+    void pagedPrintComTextoCurtoNaoPausa() throws Exception {
+        String r = lua("local n = textutils.pagedPrint('a\\nb\\nc') print(n)");
+        assertEquals("3", r.trim());
+    }
 }
