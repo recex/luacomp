@@ -6,3 +6,11 @@ programs/clock.lua
 programs/rainbow.lua
 programs/info.lua
 programs/chatlog.lua
+programs/calc.lua
+programs/find.lua
+programs/tree.lua
+programs/grep.lua
+programs/cal.lua
+programs/stopwatch.lua
+programs/mines.lua
+programs/pong.lua
