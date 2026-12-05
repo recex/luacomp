@@ -86,11 +86,18 @@ public final class TestComputer implements AutoCloseable {
         machine.queueEvent("key", 257, false); // Enter
     }
 
-    /** Avanca o relogio do jogo (em ticks) e dispara os timers vencidos. */
+    /**
+     * Avanca o relogio do jogo (em ticks) e dispara os timers vencidos. Move gameTime E dayTime
+     * juntos, como o ComputerBlockEntity faz a cada tick (gameTime = level.getGameTime(),
+     * dayTime = level.getDayTime()): os.clock/timers usam o primeiro, os.time/os.day/alarmes o segundo.
+     */
     public void advanceTicks(long ticks) throws Exception {
         Field g = ComputerBlockEntity.class.getDeclaredField("gameTime");
+        Field d = ComputerBlockEntity.class.getDeclaredField("dayTime");
         g.setAccessible(true);
+        d.setAccessible(true);
         g.setLong(machine.be(), machine.be().getGameTime() + ticks);
+        d.setLong(machine.be(), machine.be().getDayTime() + ticks);
         machine.tick(machine.be().getGameTime());
     }
 

@@ -54,7 +54,9 @@ function os.pullEventRaw(filter)
 end
 
 function os.pullEvent(filter)
-  local ev = pack(coroutine.yield(filter))
+  -- passa por os.pullEventRaw (resolvido na hora da chamada) para que o wrapper de alarmes,
+  -- definido mais abaixo, tambem valha para quem usa pullEvent, que e quase todo programa.
+  local ev = pack(os.pullEventRaw(filter))
   if ev[1] == "terminate" then error("Terminated", 0) end
   return unpack(ev, 1, ev.n)
 end
@@ -884,6 +886,155 @@ do
   end
 end
 pcall(settings.load)
+
+-- ---------------------------------------------------------------- os.date / alarmes
+-- Datas: "utc" ou "!" no inicio usa UTC; "local" (padrao) tambem usa UTC, porque o servidor
+-- nao informa fuso. "ingame" usa o relogio do jogo (os.time/os.day).
+local DIAS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
+local MESES = { "January", "February", "March", "April", "May", "June", "July",
+                "August", "September", "October", "November", "December" }
+
+local function civilFromDays(z)
+  z = z + 719468
+  local era = math.floor(z / 146097)
+  local doe = z - era * 146097
+  local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
+  local y = yoe + era * 400
+  local doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+  local mp = math.floor((5 * doy + 2) / 153)
+  local d = doy - math.floor((153 * mp + 2) / 5) + 1
+  local m = mp < 10 and mp + 3 or mp - 9
+  if m <= 2 then y = y + 1 end
+  return y, m, d
+end
+
+local function isLeap(y) return (y % 4 == 0 and y % 100 ~= 0) or y % 400 == 0 end
+
+local function dateTable(secs)
+  secs = math.floor(secs)
+  local days = math.floor(secs / 86400)
+  local rem = secs - days * 86400
+  local y, m, d = civilFromDays(days)
+  local cum = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 }
+  local yday = cum[m] + d + ((m > 2 and isLeap(y)) and 1 or 0)
+  return {
+    year = y, month = m, day = d,
+    hour = math.floor(rem / 3600), min = math.floor((rem % 3600) / 60), sec = rem % 60,
+    wday = (days + 4) % 7 + 1, yday = yday, isdst = false,
+  }
+end
+
+function os.date(fmt, t)
+  fmt = fmt or "%c"
+  local ingame = false
+  if fmt:sub(1, 1) == "!" then fmt = fmt:sub(2) end
+  if fmt:sub(1, 6) == "ingame" then ingame = true fmt = fmt:sub(7) end
+  local secs
+  if t then secs = t
+  elseif ingame then secs = ((os.day() - 1) * 24 + os.time()) * 3600
+  else secs = os.epoch() / 1000 end
+  local d = dateTable(secs)
+  if fmt:sub(1, 2) == "*t" then return d end
+  local function p2(n) return string.format("%02d", n) end
+  local map = {
+    a = function() return DIAS[d.wday]:sub(1, 3) end, A = function() return DIAS[d.wday] end,
+    b = function() return MESES[d.month]:sub(1, 3) end, B = function() return MESES[d.month] end,
+    d = function() return p2(d.day) end, H = function() return p2(d.hour) end,
+    I = function() return p2((d.hour + 11) % 12 + 1) end, M = function() return p2(d.min) end,
+    S = function() return p2(d.sec) end, m = function() return p2(d.month) end,
+    p = function() return d.hour >= 12 and "PM" or "AM" end,
+    y = function() return p2(d.year % 100) end, Y = function() return tostring(d.year) end,
+    j = function() return string.format("%03d", d.yday) end, w = function() return tostring(d.wday - 1) end,
+    ["%"] = function() return "%" end,
+  }
+  map.x = function() return map.m() .. "/" .. map.d() .. "/" .. map.y() end
+  map.X = function() return map.H() .. ":" .. map.M() .. ":" .. map.S() end
+  map.c = function() return map.a() .. " " .. map.b() .. " " .. string.format("%2d", d.day) .. " " .. map.X() .. " " .. map.Y() end
+  map.D = map.x
+  map.T = map.X
+  map.F = function() return map.Y() .. "-" .. map.m() .. "-" .. map.d() end
+  map.R = function() return map.H() .. ":" .. map.M() end
+  return (fmt:gsub("%%(.)", function(c)
+    local f = map[c]
+    if not f then error("bad argument #1 to 'date' (invalid conversion specifier '%" .. c .. "')", 2) end
+    return f()
+  end))
+end
+
+-- Alarmes. O computador tem UMA coroutine, entao nao existe tarefa de fundo: em vez disso o
+-- relogio do jogo e conferido sempre que o programa recebe um evento (os.pullEventRaw), e um
+-- timer curto garante que isso aconteca mesmo com o computador parado esperando.
+local alarms, nextAlarm = {}, 1
+local alarmTimer, alarmLastTime, alarmLastDay = nil, nil, nil
+
+local function armarTimerDeAlarme()
+  if next(alarms) and not alarmTimer then alarmTimer = os.startTimer(0.5) end
+end
+
+function os.setAlarm(time)
+  assert(type(time) == "number", "bad argument #1 to 'setAlarm' (number expected)")
+  local id = nextAlarm
+  nextAlarm = nextAlarm + 1
+  alarms[id] = { time = time % 24 }
+  alarmLastTime, alarmLastDay = os.time(), os.day()
+  armarTimerDeAlarme()
+  return id
+end
+
+function os.cancelAlarm(id) alarms[id] = nil end
+
+-- confere se algum alarme foi cruzado desde a ultima checagem; devolve a lista de ids
+local function alarmesVencidos()
+  if not next(alarms) then alarmLastTime = nil return nil end
+  local now, today = os.time(), os.day()
+  alarmLastTime = alarmLastTime or now
+  alarmLastDay = alarmLastDay or today
+  local vencidos
+  for id, a in pairs(alarms) do
+    local cruzou
+    if today == alarmLastDay then cruzou = alarmLastTime < a.time and now >= a.time
+    else cruzou = alarmLastTime < a.time or now >= a.time end
+    if cruzou then
+      alarms[id] = nil
+      vencidos = vencidos or {}
+      vencidos[#vencidos + 1] = id
+    end
+  end
+  alarmLastTime, alarmLastDay = now, today
+  return vencidos
+end
+
+-- Envolve o pullEventRaw: so acrescenta o evento "alarm". Todo o resto passa sem alteracao.
+-- O yield devolve o filtro ao host, que entao so entrega eventos que casam com ele; por isso o
+-- timer interno do alarme e pedido com filtro nil (qualquer evento acorda a coroutine).
+local pullEventRawOriginal = os.pullEventRaw
+local pendentes = {}
+
+local function coletarAlarmes()
+  local v = alarmesVencidos()
+  if v then for _, id in ipairs(v) do pendentes[#pendentes + 1] = id end end
+end
+
+function os.pullEventRaw(filter)
+  while true do
+    if #pendentes > 0 and (filter == nil or filter == "alarm") then
+      return "alarm", table.remove(pendentes, 1)
+    end
+    -- Sem alarmes ativos o filtro vai direto ao host (zero custo extra). Com alarme ativo,
+    -- pedimos tudo para ver o timer interno, e filtramos aqui em Lua.
+    local ev
+    if next(alarms) or alarmTimer then ev = pack(pullEventRawOriginal(nil))
+    else ev = pack(pullEventRawOriginal(filter)) end
+    if ev[1] == "timer" and ev[2] == alarmTimer then
+      alarmTimer = nil
+      coletarAlarmes()
+      armarTimerDeAlarme()
+    else
+      coletarAlarmes()
+      if filter == nil or filter == ev[1] then return unpack(ev, 1, ev.n) end
+    end
+  end
+end
 
 -- ---------------------------------------------------------------- inicia o shell
 term.setBackgroundColor(colors.black)
