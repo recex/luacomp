@@ -33,6 +33,9 @@ public final class TestComputer implements AutoCloseable {
         this.root = Files.createTempDirectory("luacomp-test");
         this.term = new Terminal(w, h);
         this.fs = new ComputerFS(root);
+        // o jogo monta a "rom" no ComputerBlockEntity (que o teste nao usa); aqui usamos o mesmo
+        // RomInstaller, apontado para uma pasta propria, para os programas do sistema existirem.
+        this.fs.mountReadOnly("rom", dev.luacomp.fs.RomInstaller.install(root.resolveSibling(root.getFileName() + "-mundo")));
         this.machine = new LuaMachine(blockEntitySemConstrutor(), term, fs);
     }
 

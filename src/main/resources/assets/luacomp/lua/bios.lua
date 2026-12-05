@@ -128,7 +128,8 @@ function printError(...)
 end
 
 -- ---------------------------------------------------------------- leitura de linha
-function read(replaceChar, history, default)
+promptLabel = nil
+function read(replaceChar, history, default, completeFn)
   local w = term.getSize()
   local sx, sy = term.getCursorPos()
   local line = default or ""
@@ -180,6 +181,39 @@ function read(replaceChar, history, default)
         pos = 0 redraw()
       elseif a == keys["end"] then
         pos = #line redraw()
+      elseif a == keys.tab and completeFn then
+        -- completeFn(texto ate o cursor) -> lista de sufixos. Um so: completa. Varios: completa o
+        -- prefixo comum e, se nao avancou, lista as opcoes abaixo do prompt.
+        local ok, opcoes = pcall(completeFn, line:sub(1, pos))
+        if ok and type(opcoes) == "table" and #opcoes > 0 then
+          local comum = opcoes[1]
+          for i = 2, #opcoes do
+            local o, n = opcoes[i], 0
+            while n < #comum and n < #o and comum:sub(n + 1, n + 1) == o:sub(n + 1, n + 1) do n = n + 1 end
+            comum = comum:sub(1, n)
+          end
+          if #comum > 0 then
+            line = line:sub(1, pos) .. comum .. line:sub(pos + 1)
+            pos = pos + #comum
+            redraw()
+          elseif #opcoes > 1 then
+            -- lista as opcoes na linha de baixo e reescreve o prompt (rotulo + texto) logo depois
+            local _, h2 = term.getSize()
+            term.setCursorPos(1, math.min(sy + 1, h2))
+            if sy >= h2 then term.scroll(1) term.setCursorPos(1, h2) sy = sy - 1 end
+            print(table.concat(opcoes, "  "))
+            local rotulo = promptLabel
+            local _, ny = term.getCursorPos()
+            term.setCursorPos(1, math.min(ny, h2))
+            if ny > h2 then term.scroll(1) term.setCursorPos(1, h2) ny = h2 end
+            if rotulo then
+              local old = term.getTextColor()
+              term.setTextColor(colors.yellow) write(rotulo) term.setTextColor(old)
+            end
+            sx, sy = term.getCursorPos()
+            redraw()
+          end
+        end
       elseif (a == keys.up or a == keys.down) and history then
         if a == keys.up and hpos > 1 then hpos = hpos - 1 end
         if a == keys.down and hpos <= #history then hpos = hpos + 1 end
@@ -1034,6 +1068,128 @@ function os.pullEventRaw(filter)
       if filter == nil or filter == ev[1] then return unpack(ev, 1, ev.n) end
     end
   end
+end
+
+-- ---------------------------------------------------------------- textutils extras, colors.rgb8, fs.complete
+-- textutils.slowWrite / slowPrint / tabulate / pagedPrint
+function textutils.slowWrite(text, rate)
+  rate = rate or 20
+  assert(type(rate) == "number" and rate > 0, "bad argument #2 to 'slowWrite' (positive number expected)")
+  text = tostring(text)
+  local delay = 1 / rate
+  for i = 1, #text do
+    write(text:sub(i, i))
+    if i < #text then sleep(delay) end
+  end
+end
+
+function textutils.slowPrint(text, rate)
+  textutils.slowWrite(text, rate)
+  write("\n")
+end
+
+-- tabulate(cor1?, {a,b,c}, {d,e,f}, cor2?, {g,h,i}) imprime colunas alinhadas; um numero
+-- (ou cor de colors.*) no meio da lista muda a cor das linhas seguintes.
+function textutils.tabulate(...)
+  local itens = { ... }
+  local colMax = {}
+  for _, it in ipairs(itens) do
+    if type(it) == "table" then
+      for i, c in ipairs(it) do
+        local n = #tostring(c)
+        if n > (colMax[i] or 0) then colMax[i] = n end
+      end
+    end
+  end
+  local old = term.getTextColor()
+  for _, it in ipairs(itens) do
+    if type(it) == "number" then
+      term.setTextColor(it)
+    elseif type(it) == "table" then
+      local partes = {}
+      for i, c in ipairs(it) do
+        local s = tostring(c)
+        if i < #it then s = s .. string.rep(" ", colMax[i] - #s) end
+        partes[#partes + 1] = s
+      end
+      print(table.concat(partes, " "))
+    else
+      error("bad argument to 'tabulate' (table or number expected, got " .. type(it) .. ")", 2)
+    end
+  end
+  term.setTextColor(old)
+end
+
+-- pagedPrint: imprime e, ao encher a tela, espera uma tecla ("Pressione uma tecla")
+function textutils.pagedPrint(text, freeLines)
+  local w, h = term.getSize()
+  freeLines = freeLines or 0
+  local linhas = 0
+  local _, y0 = term.getCursorPos()
+  local function esperar()
+    local old = term.getTextColor()
+    term.setTextColor(colors.yellow)
+    write("-- tecle algo para continuar --")
+    term.setTextColor(old)
+    repeat local ev = os.pullEvent() until ev == "key" or ev == "char"
+    local _, y = term.getCursorPos()
+    term.setCursorPos(1, y)
+    term.clearLine()
+  end
+  local total = 0
+  for linha in (tostring(text) .. "\n"):gmatch("(.-)\n") do
+    -- uma linha longa ocupa varias linhas da tela
+    local ocupa = math.max(1, math.ceil(#linha / w))
+    for _ = 1, ocupa do
+      local _, y = term.getCursorPos()
+      if y >= h - freeLines - 1 and total > 0 then esperar() end
+      total = total + 1
+    end
+    print(linha)
+  end
+  return total
+end
+
+-- colors.rgb8: converte entre 0xRRGGBB e tres componentes de 0 a 1
+function colors.rgb8(r, g, b)
+  if g == nil and b == nil then
+    assert(type(r) == "number", "bad argument #1 to 'rgb8' (number expected)")
+    local n = math.floor(r) % 0x1000000
+    return math.floor(n / 0x10000) / 255, (math.floor(n / 0x100) % 0x100) / 255, (n % 0x100) / 255
+  end
+  assert(type(r) == "number" and type(g) == "number" and type(b) == "number",
+    "bad argument to 'rgb8' (3 numbers expected)")
+  local function c(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
+  return c(r) * 0x10000 + c(g) * 0x100 + c(b)
+end
+colours.rgb8 = colors.rgb8
+
+-- fs.complete(inicio, dir, includeFiles?, includeDirs?) -> lista de sufixos que completam "inicio"
+function fs.complete(partial, dir, includeFiles, includeDirs)
+  if includeFiles == nil then includeFiles = true end
+  if includeDirs == nil then includeDirs = true end
+  partial = tostring(partial or "")
+  dir = dir or ""
+  local pasta, resto = partial:match("^(.*/)([^/]*)$")
+  if not pasta then pasta, resto = "", partial end
+  local base
+  if pasta:sub(1, 1) == "/" then base = fs.combine("", pasta) else base = fs.combine(dir, pasta) end
+  local out = {}
+  if not fs.isDir(base) then return out end
+  local ok, lista = pcall(fs.list, base)
+  if not ok then return out end
+  table.sort(lista)
+  for _, nome in ipairs(lista) do
+    if nome:sub(1, #resto) == resto and nome ~= resto then
+      local cheio = fs.combine(base, nome)
+      if fs.isDir(cheio) then
+        if includeDirs then out[#out + 1] = nome:sub(#resto + 1) .. "/" end
+      elseif includeFiles then
+        out[#out + 1] = nome:sub(#resto + 1)
+      end
+    end
+  end
+  return out
 end
 
 -- ---------------------------------------------------------------- inicia o shell

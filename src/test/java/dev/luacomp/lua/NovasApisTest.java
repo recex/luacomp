@@ -120,4 +120,129 @@ class NovasApisTest {
           + "print(ev, v)");
         assertEquals("meu_evento\t7", r.trim());
     }
+
+    // ------------------------------------------------------------------ colors.rgb8
+    // Referencias calculadas com Python: rgb(1,.5,0)=0xff8000, rgb(1,1,1)=0xffffff.
+
+    @Test
+    void rgb8ConverteEntreTresComponentesEInteiro() throws Exception {
+        assertEquals("16744448\t0\t16777215", lua("print(colors.rgb8(1, 0.5, 0), colors.rgb8(0, 0, 0), colors.rgb8(1, 1, 1))").trim());
+        // 0xF0A010 -> (240/255, 160/255, 16/255)
+        String r = lua("local r, g, b = colors.rgb8(0xF0A010)\n"
+            + "print(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))");
+        assertEquals("240\t160\t16", r.trim(), "0xF0A010 = (240, 160, 16)");
+    }
+
+    @Test
+    void rgb8IdaEVoltaNaoPerdeCor() throws Exception {
+        String r = lua("local ok = true\n"
+            + "for _, n in ipairs({0, 1, 255, 0x123456, 0xABCDEF, 0xFFFFFF}) do\n"
+            + "  if colors.rgb8(colors.rgb8(n)) ~= n then ok = false print('falhou', n) end\n"
+            + "end print(ok)");
+        assertEquals("true", r.trim());
+    }
+
+    // ------------------------------------------------------------------ fs.complete
+
+    @Test
+    void fsCompleteDevolveSufixosDeArquivosEPastas() throws Exception {
+        pc.fs.makeDir("proj");
+        pc.fs.write("proj/alfa.lua", "x");
+        pc.fs.write("proj/alicate.txt", "x");
+        pc.fs.makeDir("proj/aula");
+        pc.fs.write("proj/beta.lua", "x");
+        String r = lua("print(table.concat(fs.complete('al', 'proj'), ','))");
+        assertEquals("fa.lua,icate.txt", r.trim(), "so arquivos que comecam com 'al', sem a pasta 'aula'");
+        String r2 = lua("print(table.concat(fs.complete('a', 'proj'), ','))");
+        assertEquals("lfa.lua,licate.txt,ula/", r2.trim(), "pasta termina com / e entra por padrao");
+        String r3 = lua("print(table.concat(fs.complete('a', 'proj', true, false), ','))");
+        assertEquals("lfa.lua,licate.txt", r3.trim(), "includeDirs=false tira as pastas");
+        String r4 = lua("print(#fs.complete('zzz', 'proj'))");
+        assertEquals("0", r4.trim());
+    }
+
+    @Test
+    void fsCompleteEntraEmSubpastaESeguraCaminhoInvalido() throws Exception {
+        pc.fs.makeDir("proj");
+        pc.fs.write("proj/alfa.lua", "x");
+        assertEquals("fa.lua", lua("print(table.concat(fs.complete('proj/al', ''), ','))").trim());
+        assertEquals("0", lua("print(#fs.complete('naoexiste/x', ''))").trim());
+    }
+
+    // ------------------------------------------------------------------ textutils.tabulate
+
+    @Test
+    void tabulateAlinhaColunasPeloMaiorItem() throws Exception {
+        pc.fs.write("tb.lua",
+            "textutils.tabulate({'nome','id'}, {'a','1'}, {'cabide','22'})\n"
+          + "local f = fs.open('tb.ok','w') f.write('1') f.close()\n");
+        pc.type("tb");
+        assertTrue(pc.waitFor(() -> pc.fs.exists("tb.ok"), 5000), pc.screen());
+        // coluna 1 tem largura 6 ('cabide'); colunas separadas por 1 espaco; ultima coluna sem padding
+        assertTrue(pc.screen().contains("nome   id"), "cabecalho desalinhado:\n" + pc.screen());
+        assertTrue(pc.screen().contains("a      1"), "linha 'a' desalinhada:\n" + pc.screen());
+        assertTrue(pc.screen().contains("cabide 22"), "linha 'cabide' desalinhada:\n" + pc.screen());
+    }
+
+    @Test
+    void tabulateRejeitaTipoInvalidoSemQuebrarOComputador() throws Exception {
+        String r = lua("local ok, err = pcall(textutils.tabulate, 'texto solto') print(ok, type(err))");
+        assertEquals("false\tstring", r.trim());
+    }
+
+    @Test
+    void tabulateRestauraACorDoTexto() throws Exception {
+        String r = lua("local antes = term.getTextColor()\n"
+            + "textutils.tabulate(colors.red, {'x'}, colors.lime, {'y'})\n"
+            + "print(term.getTextColor() == antes)");
+        assertEquals("true", r.trim().lines().reduce((a, b) -> b).orElse(""));
+    }
+
+    // ------------------------------------------------------------------ slowWrite / slowPrint
+
+    @Test
+    void slowWriteEscreveTodoOTextoDevagar() throws Exception {
+        pc.fs.write("sw.lua",
+            "textutils.slowPrint('lento', 50)\n"
+          + "local f = fs.open('sw.ok','w') f.write('1') f.close()\n");
+        pc.type("sw");
+        // sleep() espera timers do jogo; o teste faz o relogio andar (5 letras a 50/s = 0,1 s cada)
+        assertTrue(pc.waitFor(() -> { try { pc.advanceTicks(2); } catch (Exception e) { throw new RuntimeException(e); }
+            return pc.fs.exists("sw.ok"); }, 10000), "slowPrint nao terminou:\n" + pc.screen());
+        assertTrue(pc.screen().lines().anyMatch(l -> l.trim().equals("lento")), pc.screen());
+    }
+
+    @Test
+    void slowWriteRejeitaTaxaInvalida() throws Exception {
+        String r = lua("local ok = pcall(textutils.slowWrite, 'x', 0) print(ok)");
+        assertEquals("false", r.trim());
+    }
+
+    // ------------------------------------------------------------------ shell.complete e Tab
+
+    @Test
+    void shellCompleteCompletaComandosEProgramas() throws Exception {
+        pc.fs.write("meuprog.lua", "x");
+        String r = lua("print(table.concat(shell.complete('ec'), ','))");
+        assertEquals("ho", r.trim(), "ec -> echo");
+        String r2 = lua("print(table.concat(shell.complete('meup'), ','))");
+        assertEquals("rog", r2.trim(), "programa da pasta atual");
+        String r3 = lua("print(table.concat(shell.complete('sna'), ','))");
+        assertEquals("ke", r3.trim(), "programa do rom (snake)");
+    }
+
+    @Test
+    void shellCompleteCompletaArquivosNosArgumentos() throws Exception {
+        pc.fs.write("relatorio.txt", "x");
+        String r = lua("print(table.concat(shell.complete('cat rel'), ','))");
+        assertEquals("atorio.txt", r.trim());
+    }
+
+    @Test
+    void teclaTabCompletaOComandoNoPrompt() throws Exception {
+        for (char ch : "ech".toCharArray()) pc.machine.queueEvent("char", String.valueOf(ch));
+        pc.machine.queueEvent("key", 258, false); // Tab
+        assertTrue(pc.waitFor(() -> pc.screen().lines().anyMatch(l -> l.contains("echo")), 5000),
+            "Tab nao completou 'ech' para 'echo':\n" + pc.screen());
+    }
 }

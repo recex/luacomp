@@ -24,6 +24,36 @@ function shell.setDir(p) cwd = fs.combine("", p) end
 function shell.resolve(p) return resolve(p) end
 function shell.exit() running = false end
 
+-- shell.complete(linha) -> lista de sufixos que completam o ultimo token da linha.
+-- Primeiro token: comandos, aliases e programas (rom/programs e pasta atual).
+-- Demais tokens: arquivos e pastas relativos a pasta atual.
+function shell.complete(linha)
+  linha = tostring(linha or "")
+  local ultimo = linha:match("([^ ]*)$")
+  local primeiro = not linha:find(" ", 1, true)
+  local out, vistos = {}, {}
+  local function add(nome)
+    if nome:sub(1, #ultimo) == ultimo and nome ~= ultimo and not vistos[nome] then
+      vistos[nome] = true
+      out[#out + 1] = nome:sub(#ultimo + 1)
+    end
+  end
+  if primeiro and not ultimo:find("/", 1, true) then
+    for nome in pairs(commands) do add(nome) end
+    for nome in pairs(aliases) do add(nome) end
+    for _, pasta in ipairs({ "rom/programs", cwd }) do
+      if fs.isDir(pasta) then
+        for _, f in ipairs(fs.list(pasta)) do
+          if not fs.isDir(fs.combine(pasta, f)) then add((f:gsub("%.lua$", ""))) end
+        end
+      end
+    end
+    table.sort(out)
+    return out
+  end
+  return fs.complete(ultimo, cwd, true, true)
+end
+
 local function colored(color, text)
   local old = term.getTextColor()
   term.setTextColor(color)
@@ -561,9 +591,12 @@ if fs.exists("startup.lua") then runProgram("startup.lua", {}) end
 
 while running do
   term.setTextColor(colors.yellow)
-  write("/" .. cwd .. "> ")
+  local rotulo = "/" .. cwd .. "> "
+  write(rotulo)
   term.setTextColor(colors.white)
-  local ok, line = pcall(read, nil, history)
+  promptLabel = rotulo
+  local ok, line = pcall(read, nil, history, nil, shell.complete)
+  promptLabel = nil
   if ok then
     if line ~= "" then
       history[#history + 1] = line
